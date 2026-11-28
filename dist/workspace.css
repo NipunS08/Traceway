@@ -1,0 +1,173 @@
+/* Functional layouts reuse the existing workspace controls and typography. */
+.flow {
+  display: grid;
+  gap: 14px;
+}
+.pad {
+  padding: 18px 20px;
+}
+.pad p,
+.modal-body p {
+  line-height: 1.5;
+  font-size: 0.91rem;
+  margin: 8px 0;
+  color: #485e61;
+}
+.pad small,
+.import-actions + small {
+  color: #596d68;
+}
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 36px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+.metrics b {
+  display: block;
+  margin-top: 4px;
+}
+.import-actions,
+.dialog-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.dialog-title {
+  font-size: 0.79rem;
+}
+.cell-note,
+.map-item small,
+.source-list small {
+  display: block;
+  font-size: 0.77rem;
+  line-height: 1.45;
+  color: #586968;
+  margin-top: 3px;
+}
+.table-scroll td {
+  vertical-align: top;
+}
+.map-item {
+  display: block;
+  padding: 8px 0;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid #dfe7e1;
+  font-weight: 600;
+}
+.map-item.selected {
+  color: #196e59;
+  background: #eef5f1;
+}
+.map-item small {
+  font-weight: 450;
+}
+.impact,
+.ref,
+.published > div {
+  border-top: 1px solid #d9e0dc;
+  padding: 10px 0;
+}
+.ref blockquote {
+  margin: 6px 0;
+  padding-left: 9px;
+  border-left: 2px solid #8daaa0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+}
+.ref .text-button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.raw {
+  max-height: 45vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-size: 0.8rem;
+  background: #f4f7f4;
+  padding: 10px;
+}
+.source-list {
+  list-style: none;
+  padding: 0;
+}
+.source-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid #dce4df;
+}
+.source-list li span {
+  padding-left: 8px;
+  color: #67776e;
+  font-size: 0.8rem;
+}
+.issue {
+  border-left: 3px solid #bd8d51;
+  padding-left: 9px;
+}
+.modal-body label {
+  display: block;
+  font-size: 0.82rem;
+  margin-top: 10px;
+}
+.modal-body input:not([type="checkbox"]) {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #adbbb4;
+  border-radius: 4px;
+}
+.modal-body h3 {
+  margin-top: 15px;
+}
+#import-progress {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: #345e51;
+}
+#import-progress:empty {
+  display: none;
+}
+.sidebar nav a {
+  font-size: 0.86rem;
+}
+.pad summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.table-scroll table {
+  min-width: 600px;
+}
+.permission-row input {
+  accent-color: #287768;
+  width: 18px;
+  height: 18px;
+}
+.buyer-shell {
+  max-width: 720px;
+  margin: auto;
+}
+.buyer-shell main {
+  padding: 28px 16px;
+}
+.map-stage svg {
+  aspect-ratio: 1000/505;
+}
+.table-scroll .table-link {
+  display: inline-block;
+}
+.source-list button {
+  overflow-wrap: anywhere;
+}
+.map-layout {
+  align-items: start;
+}
+#review-error {
+  color: #ad552c;
+}
