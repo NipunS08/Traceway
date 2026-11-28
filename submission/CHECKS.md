@@ -18,3 +18,10 @@ Test environment: 27 November 2026, Toronto time. A fresh, isolated Chromium pro
 - **Usefulness to a real manufacturer, 20%.** The workflow answers the buyer’s evidence request, exposes the classification discrepancy, and identifies missing lot evidence and expired certification. Finishing a shipment-level determination would require material consumption records and a confirmed product-specific rule.
 - **Trust and data control, 15%.** Original bytes, bilingual excerpts, internal locators and approval history remain in the manufacturer’s browser. Public links contain a frozen field allowlist. Account controls, signed attestations, backups and revocation remain production work.
 - **Demo and explanation, 15%.** The README, walkthrough and recording script cover the architecture and trade-offs. YouTube publication requires a selected channel and visibility.
+
+
+## Delivery verification
+
+The registered hosting project was owner-only with one owner, zero external viewers and zero groups. The hosting provider returned `404 project_not_found` during the release check, leaving deployment unverified. The project ID is in the local hosting configuration for owner access.
+
+The local narrated MP4 runs **2 minutes 26 seconds**. Its nine chapters were recorded from the application, then encoded as H.264 with AAC audio. A frame contact sheet was inspected. The video is delivered separately from the repository and deployment assets. YouTube publication remains open pending channel and visibility selection.

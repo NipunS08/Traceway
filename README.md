@@ -14,7 +14,7 @@ Open **http://127.0.0.1:4174/**. Choose **Choose ZIP or source files** and selec
 
 The server exposes the static application and a fixed public-website capture route. A plain static host also works. `python3 -m http.server 4173 --bind 127.0.0.1 --directory dist` serves the dated public capture. A localhost or HTTPS origin is required for the browser readers.
 
-The hosted Site has an owner-only audience at the owner’s request. For judging on another device, run the local project with an authorized event archive.
+The Site was registered as owner-private. Deployment is unverified because the current Sites connection cannot resolve the registered project. For judging on another device, run the local project with an authorized event archive.
 
 ## Judge walkthrough
 
@@ -26,7 +26,7 @@ The hosted Site has an owner-only audience at the owner’s request. For judging
 6. In **Product map**, select the new pin, dotted route or manifest entry. Each opens the same evidence. The gusset and other unresolved origins stay listed. The shipment view distinguishes the actual buyer dispatch from historical purchase records, port of loading, receiving location and supplier address. Freight remains unknown where unsupported. A single invoiced purchase charge is counted once, separately from the buyer shipment and material costs.
 7. Return to **Buyer passport**. Version one still contains four origin summaries. Re-select the changed field and publish version two. The new export includes five. Every published field links to an opaque reference in the internal evidence index.
 
-The [recording script](submission/DEMO.md) covers the two-to-three-minute presentation.
+The narrated recording is delivered locally as `submission/Traceway-demo.mp4` (2:26). The [script](submission/DEMO.md) accompanies it.
 
 ## Architecture and data control
 
