@@ -71,7 +71,7 @@ function refsMarkup(refs) {
     .map((r) => {
       const item = sourceIndex.get(r.sourceId);
       if (!item) return "";
-      return `<article class="ref"><button class="text-button" data-source="${esc(r.sourceId)}" data-locator="${esc(r.locator)}">${icon("file", 15)}${esc(item.document.name)} · ${esc(r.locator)}</button><blockquote>${esc(r.excerpt)}</blockquote>${r.english ? `<p lang="en"><b>English interpretation</b> ${esc(r.english)}</p>` : ""}</article>`;
+      return `<article class="ref"><button class="text-button" data-source="${esc(r.sourceId)}" data-locator="${esc(r.locator)}">${icon("file", 15)}${esc(item.document.name)} · ${esc(r.locator)}</button><blockquote>${esc(r.excerpt)}</blockquote>${r.english ? `<p lang="en"><b>English interpretation</b> ${esc(r.english)}</p>` : (window.TracewayTranslate?.block(r.excerpt) || "")}</article>`;
     })
     .join("");
 }
@@ -311,7 +311,7 @@ function render(restoreMapControl) {
       : [];
   document.title = `${titles[view]} · Traceway`;
   el("shell").innerHTML =
-    `${sidebar()}<div class="app-body"><header class="topbar"><button class="mobile-menu square" aria-label="Toggle navigation" aria-controls="workspace-sidebar" aria-expanded="${navOpen}" data-action="menu">${icon("menu")}</button><div class="crumbs">Workspace ${icon("chev", 12)} ${titles[view]}</div><span class="private-status">${icon("lock", 14)}Private on this device</span></header><main id="main" tabindex="-1">${mockWorkspace && view !== "evidence" ? '<aside class="sample-notice" aria-label="Fictional sample"><div><strong>Fictional sample workspace</strong><span>Example company records and simulated trade measures.</span></div><a href="/dashboard">Open real workspace</a></aside>' : ""}${view === "evidence" ? evidenceHeading() : `<div class="page-heading"><div><h1 tabindex="-1">${titles[view]}</h1><p>${descriptions[view]}</p></div></div>`}${["setup", "dashboard", "updates", "passport", "evidence"].includes(view) ? "" : summary()}${pages[view]()}</main></div>`;
+    `${sidebar()}<div class="app-body"><header class="topbar"><button class="mobile-menu square" aria-label="Toggle navigation" aria-controls="workspace-sidebar" aria-expanded="${navOpen}" data-action="menu">${icon("menu")}</button><div class="crumbs">Workspace ${icon("chev", 12)} ${titles[view]}</div><span class="private-status">${icon("lock", 14)}Private on this device</span><button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark mode"></button></header><main id="main" tabindex="-1">${mockWorkspace && view !== "evidence" ? '<aside class="sample-notice" aria-label="Fictional sample"><div><strong>Fictional sample workspace</strong><span>Example company records and simulated trade measures.</span></div><a href="/dashboard">Open real workspace</a></aside>' : ""}${view === "evidence" ? evidenceHeading() : `<div class="page-heading"><div><h1 tabindex="-1">${titles[view]}</h1><p>${descriptions[view]}</p></div></div>`}${["setup", "dashboard", "updates", "passport", "evidence"].includes(view) ? "" : summary()}${pages[view]()}</main></div>`;
   for (const id of openEvidenceSections) el(id).open = true;
   if (el("product-map")) bindProductMap(restoreMapControl);
   if (el("trade-globe")) mountTradeMap(restoreMapControl);
@@ -425,7 +425,8 @@ function sourceView(id, locator, trigger) {
   const locatedPage = d.pages.find((p) => p.locator === locator);
   const page = locatedPage || (!sidePanel || !locator ? d.pages[0] : null);
   let hasLocatedRow = false;
-  let sheetRows = "";
+  let sheetRows = "",
+    sheetText = "";
   if (d.sheets?.length) {
     const rowNum = Number((locator || "").match(/row (\d+)/i)?.[1]);
     const sheet =
@@ -438,6 +439,7 @@ function sourceView(id, locator, trigger) {
       selected.length &&
       locator?.startsWith(sheet.name + " ·")
     );
+    sheetText = selected.map((r) => `Row ${r.row}: ${r.cells.join(" | ")}`).join("\n");
     sheetRows = `<h3>${esc(sheet.name)}</h3><div class="table-scroll"><table>${selected.map((r) => `<tr><th>Row ${r.row}</th>${r.cells.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</table></div>`;
   }
   if (s.blob)
@@ -459,7 +461,7 @@ function sourceView(id, locator, trigger) {
     : "";
   dialog(
     "Source record",
-    `<h2>${esc(d.name)}</h2><p>${esc(locator || page?.locator || "Workbook")} · ${mockWorkspace ? "sample source" : "private source"}</p><div class="import-actions">${fileLink}${web ? `<a class="button white" href="${esc(d.url)}" rel="noopener" target="_blank">Open source website</a>` : ""}${active ? button("Back to claim", `data-claim="${esc(active.id)}"`) : ""}</div>${web ? `<p>${esc(d.captureMode)} · ${esc(readableDate(d.capturedAt))}</p>` : ""}${(d.warnings || []).map((w) => `<p class="issue">${esc(w)}</p>`).join("")}${availability}${sheetRows}${page ? `<h3>${esc(page.locator)}</h3><pre class="raw">${esc(page.text)}</pre>` : ""}`,
+    `<h2>${esc(d.name)}</h2><p>${esc(locator || page?.locator || "Workbook")} · ${mockWorkspace ? "sample source" : "private source"}</p><div class="import-actions">${fileLink}${web ? `<a class="button white" href="${esc(d.url)}" rel="noopener" target="_blank">Open source website</a>` : ""}${active ? button("Back to claim", `data-claim="${esc(active.id)}"`) : ""}</div>${web ? `<p>${esc(d.captureMode)} · ${esc(readableDate(d.capturedAt))}</p>` : ""}${(d.warnings || []).map((w) => `<p class="issue">${esc(w)}</p>`).join("")}${availability}${sheetRows}${sheetRows && sheetText ? (window.TracewayTranslate?.block(sheetText, { preformatted: true }) || "") : ""}${page ? `<h3>${esc(page.locator)}</h3><pre class="raw">${esc(page.text)}</pre>${(window.TracewayTranslate?.block(page.text, { preformatted: true }) || "")}` : ""}`,
     sidePanel,
     trigger,
   );

@@ -1,4 +1,4 @@
-# Traceway — Track A
+# Traceway — K-Dub Hacks 2026, Track 2 (CUSMA evidence)
 
 A K-Dub Hacks project by Nipun Saxena.
 
@@ -20,7 +20,7 @@ With Supabase configured, sign in with an existing Supabase email and password. 
 
 Click the Tracey robot in the bottom-right corner and use **Files Q&A** to ask about records in the current workspace. Tracey uses its existing evidence joins and searches captured text and spreadsheet rows for other questions. Open a source under the answer to see its page, row, or message and download the original when available. Questions and documents are processed in the browser.
 
-Use **Customize dashboard** in Tracey to arrange the CUSMA review, Product Map, and buyer passport widgets. Tracey interprets the typed preference in your browser. Edit the preview and apply the order to save it in your current browser vault.
+Use **Customize dashboard** in Tracey to arrange the CUSMA review, Product Map, and buyer passport widgets. Edit the preview and apply the order to save it in your current browser vault. For GPT layout drafts in signed-in workspaces, set `OPENAI_API_KEY` in the server environment and restart it. `TRACEWAY_OPENAI_MODEL` optionally overrides `gpt-4.1-mini`. OpenAI receives only the typed layout preference and the widget order. The fictional sample, demo sessions, and servers without a key can draft layouts locally.
 
 | Route | Access |
 | --- | --- |
@@ -36,7 +36,33 @@ Use **Customize dashboard** in Tracey to arrange the CUSMA review, Product Map, 
 
 The local server uses same-origin protected endpoints, an opaque `HttpOnly` same-site session cookie, and a salted PBKDF2 password verifier in the ignored `private/owner.json` file. Sessions expire after eight hours or when the server restarts. Configure additional accounts with `python3 serve.py --configure-owner --owner-file /path/to/account.json`, then pass `--additional-owner-file /path/to/account.json` when starting the server. The primary configured account adopts the older local vault on first use. Each demo start gets a separate workspace.
 
-The dashboard shell is outside `dist/` and is served by `serve.py`. The app uses buildless HTML and JavaScript. Internet access to the dashboard requires a compatible authentication backend. The local account boundary applies inside the app on a trusted device. Browser storage is account-scoped on that origin and device.
+The dashboard shell is outside `dist/` and is served by `serve.py`. The app uses buildless HTML and JavaScript. The existing hosting manifest serves static assets. Internet access to the dashboard requires a compatible authentication backend. The local account boundary applies inside the app on a trusted device. Browser storage is account-scoped on that origin and device.
+
+## Deploy for judges
+
+Judges need a link they can open. The server is standard-library Python, so any host that runs `python3` works.
+
+**Render (one click).** Push this repo to GitHub, then in Render choose **New → Blueprint** and select the repo. `render.yaml` starts `python3 serve.py --bind 0.0.0.0` on Render's `$PORT`, and the server automatically allows Render's public hostname (`RENDER_EXTERNAL_HOSTNAME`). The free plan sleeps when idle, so open the link once before judging.
+
+**Any other host.** Run:
+
+```sh
+TRACEWAY_PUBLIC_HOSTS=your-app.example.com python3 serve.py --bind 0.0.0.0 --port $PORT
+```
+
+The server still rejects any `Host` header that is not loopback or listed in `TRACEWAY_PUBLIC_HOSTS` / `--public-host`, so the original DNS-rebinding protection stays in place. Behind an HTTPS proxy, `X-Forwarded-Proto: https` makes the session cookie `Secure` and same-origin checks expect `https://`. Judges sign in with **Try Avonbrook demo** (no account) or **Use sample data**. Both buttons are on the landing and sign-in pages.
+
+## Models and services
+
+| Piece | Used for | Where it runs |
+| --- | --- | --- |
+| PDF.js 4 | Text and page coordinates from native PDFs | Browser |
+| Tesseract.js (English and French) | OCR for scanned pages and photos | Browser |
+| On-device French → English glossary translator (`dist/translate.js`) | Shows an English translation under any French page, spreadsheet row or cited excerpt, including French lines inside English documents. It is labelled as automatic so reviewers check the original. | Browser |
+| Deterministic extractors (`dist/extract.js`, `dist/reader.js`) | Joins BOM rows, receipts, invoices, certificates and declarations by part, supplier, lot and date | Browser |
+| OpenAI `gpt-4.1-mini` (optional) | Drafts a dashboard layout from a typed preference. It receives only that sentence and the widget order. | Server, only when `OPENAI_API_KEY` is set |
+| Public trade sources | Canada Gazette, Global Affairs Canada, CBSA, Federal Register, CBP, Secretaría de Economía, GDELT | Server fetch. Company data never leaves the browser. |
+| Supabase Auth (optional) | Email and password sign-in | Server, only when configured |
 
 ## Judge walkthrough
 
@@ -73,6 +99,19 @@ In **CUSMA Updates**, choose a notice from **Map by notice** or use **Show on ma
 
 ## Architecture and data control
 
+```mermaid
+flowchart LR
+  A[Event ZIP, PDFs, scans,<br/>XLSX, EML, website] --> B[Browser reader<br/>PDF.js + local OCR]
+  B --> C[Cited proposals<br/>value + source passage + page]
+  C --> D{Human review<br/>approve / correct / defer}
+  D --> E[(IndexedDB vault<br/>per account)]
+  E --> F[CUSMA tracker]
+  E --> G[Product Map]
+  E --> H[Buyer passport<br/>frozen, allowlisted snapshot]
+  I[Public trade sources] --> J[serve.py refresh<br/>every 30 min] --> K[CUSMA Updates<br/>matched locally]
+  E --> K
+```
+
 | Stage | Implementation |
 | --- | --- |
 | Read authorized sources | The browser reads the ZIP directory and decompresses selected entries only. It also accepts individual PDFs, spreadsheets, email, Word, text, images and EDI. Import filters constrain the default scope and leave unrelated files alone. |
@@ -106,7 +145,7 @@ python3 serve.py --port 4202 --cusma-cache /tmp/traceway-trade-test.json --cusma
 node tests/trade-updates.cjs /path/to/Avonbrook.zip /path/to/Kestwood_CUSMA_Certification_2026.pdf http://127.0.0.1:4202/
 ```
 
-## Scope and next steps
+## What we'd build next
 
 - Evidence matching covers one product and the supplied document layouts. Additional suppliers and revised layouts need extractor tests. Matching evidence for a purchased or received input does not prove which finished unit consumed it.
 - No supported unit-level RVC or Canadian-content calculation follows from standard BOM cost alone. The tracker exposes known reviewed material costs, missing evidence and the disputed classification for human follow-up. It issues no certification.
@@ -115,4 +154,4 @@ node tests/trade-updates.cjs /path/to/Avonbrook.zip /path/to/Kestwood_CUSMA_Cert
 
 ## Third-party components
 
-See [reader notices](dist/vendor/NOTICE.txt) and bundled licenses. The existing Traceway design and North American map are reused. Natural Earth provides world boundaries. The regional relief asset includes terrain credits. DM Sans is included with its SIL Open Font License. The event archive is supplied by the organizers for local use and is excluded from the repository and hosting package.
+See [reader notices](dist/vendor/NOTICE.txt) and bundled licenses. The existing Traceway design and North American map are reused. Natural Earth provides world boundaries. The regional relief asset includes terrain credits. IBM Plex Sans, IBM Plex Mono and Source Serif 4 are bundled in `dist/assets/fonts` under the SIL Open Font License (licenses included), so the app makes no font requests to third parties. DM Sans remains in `dist/assets` with its license. The event archive is supplied by the organizers for local use and is excluded from the repository and hosting package.

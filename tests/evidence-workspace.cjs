@@ -232,7 +232,7 @@ async function matches(page, selector, text) {
     );
     assert.equal(
       await page.locator("#evidence-library [data-source]").count(),
-      25,
+      28,
     );
     await page.getByText("Import history", { exact: true }).click();
     await matches(
@@ -273,7 +273,7 @@ async function matches(page, selector, text) {
     assert(sourceBoxes[0][1] < sourceBoxes[1][1]);
     assert(
       await phone
-        .locator("dialog")
+        .locator("dialog#modal")
         .evaluate((dialog) => dialog.scrollWidth === dialog.clientWidth),
     );
     console.log(

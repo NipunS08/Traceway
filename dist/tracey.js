@@ -59,8 +59,55 @@ function asksTraceyToDance(prompt) {
 }
 
 function traceyDanceReply() {
-  return `<span class="tracey-dance">${traceyRobot()}<span>Beep boop.</span></span>`;
+  traceyDance();
+  return `<span class="tracey-dance">${traceyRobot()}<span>Beep boop! Watch me go.</span></span>`;
 }
+
+// Makes the corner robot dance for a few seconds. Triggered by typing "dance"
+// anywhere on the page, or by asking Tracey to dance in either text box.
+let traceyDanceTimer;
+function traceyDance() {
+  const companion = document.getElementById("tracey-companion");
+  if (!companion || companion.hidden) return;
+  const reaction = companion.querySelector(".tracey-reaction");
+  clearTimeout(traceyDanceTimer);
+  companion.classList.remove("tracey-dancing", "tracey-waving");
+  void companion.offsetWidth; // restart the animation if it is already running
+  companion.classList.add("tracey-dancing");
+  if (reaction) {
+    reaction.textContent = "Beep boop! 🎶";
+    reaction.hidden = false;
+  }
+  traceyDanceTimer = setTimeout(() => {
+    companion.classList.remove("tracey-dancing");
+    if (reaction) {
+      reaction.hidden = true;
+      reaction.textContent = "Oh, hi!";
+    }
+  }, 3800);
+}
+
+(() => {
+  let typed = "";
+  document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+    const target = event.target;
+    const field = target.closest?.("input, textarea, select, [contenteditable='true']");
+    // Outside text fields, the letters d-a-n-c-e in a row start the dance.
+    if (field) return;
+    typed = (typed + event.key.toLowerCase()).slice(-5);
+    if (typed === "dance") {
+      typed = "";
+      traceyDance();
+    }
+  });
+  // Inside Tracey's text boxes, typing exactly "dance" starts the dance straight away.
+  document.addEventListener("input", (event) => {
+    const field = event.target;
+    if (!field.matches?.("#tracey-question, #tracey-dialog textarea, #tracey-dialog input[type='text']")) return;
+    if (field.value.trim().toLowerCase() === "dance") traceyDance();
+  });
+})();
 
 function mountTraceyCompanion() {
   const companion = el("tracey-companion");
@@ -177,7 +224,7 @@ function bindTraceyFiles() {
         const name = sourceIndex.get(ref.sourceId).document.name;
         return `<li><button type="button" class="text-button tracey-citation" data-source="${esc(ref.sourceId)}" data-locator="${esc(ref.locator)}">${esc(name)}${ref.locator ? ` · ${esc(ref.locator)}` : ""}</button>
         ${ref.excerpt && ref.excerpt !== result.quote ? `<blockquote>${esc(ref.excerpt)}</blockquote>` : ""}
-        ${ref.english ? `<p><strong>English interpretation</strong> ${esc(ref.english)}</p>` : ""}</li>`;
+        ${ref.english ? `<p><strong>English interpretation</strong> ${esc(ref.english)}</p>` : (window.TracewayTranslate?.block(ref.excerpt) || "")}</li>`;
       }).join("")}</ol></details>` : ""}`;
     answerPanel.replaceChildren(reply);
     input.value = "";
@@ -210,7 +257,7 @@ function openTracey(trigger) {
           <button type="button" class="button white" data-prompt="Put CUSMA review first, then the map">CUSMA first</button>
           <button type="button" class="button white" data-prompt="Show only the buyer passport">Passport only</button>
         </div>
-        <div class="tracey-submit"><button type="submit" class="button white">Draft layout</button><small>Layout preferences stay in this browser</small></div>
+        <div class="tracey-submit"><button type="submit" class="button white">Draft layout</button><small id="tracey-mode">Local draft · runs in this browser</small></div>
       </form>
       <div class="tracey-preview">
         <h3>Layout preview</h3>
@@ -224,7 +271,9 @@ function openTracey(trigger) {
   const saved = state.setup.customStages;
   const preset = knownLayout(state.setup.layout) ? state.setup.layout : dashboardRecommendation(model).key;
   let order = [...(validTraceyOrder(saved) ? saved : dashboardLayouts[preset].stages)];
-  let saving = false, applied = false;
+  let available = false, pending = false, saving = false, applied = false;
+  const controller = new AbortController();
+  const { signal } = controller;
   const form = el("tracey-form");
   const prompt = el("tracey-prompt");
   const draft = form.querySelector('[type="submit"]');
@@ -252,24 +301,25 @@ function openTracey(trigger) {
   }
 
   function paint() {
-    prompt.readOnly = saving;
-    draft.disabled = saving;
-    apply.disabled = saving;
+    const disabled = pending || saving;
+    prompt.readOnly = disabled;
+    draft.disabled = disabled;
+    apply.disabled = disabled;
     close.disabled = saving;
     hide.disabled = saving;
     for (const tool of tools) tool.disabled = saving;
-    form.querySelectorAll("[data-prompt]").forEach((example) => { example.disabled = saving; });
+    form.querySelectorAll("[data-prompt]").forEach((example) => { example.disabled = disabled; });
     list.innerHTML = order.map((id, index) => {
       const name = traceyWidgets[id].label;
       return `<li data-tracey-row="${id}" tabindex="-1"><span>${name}</span><span class="tracey-row-controls">
-        <button type="button" class="button white" data-widget="${id}" data-move="-1" aria-label="Move ${name} up" ${saving || index === 0 ? "disabled" : ""}>↑</button>
-        <button type="button" class="button white" data-widget="${id}" data-move="1" aria-label="Move ${name} down" ${saving || index === order.length - 1 ? "disabled" : ""}>↓</button>
-        <button type="button" class="button white" data-widget="${id}" data-move="remove" aria-label="Remove ${name}" ${saving || order.length === 1 ? "disabled" : ""}>×</button>
+        <button type="button" class="button white" data-widget="${id}" data-move="-1" aria-label="Move ${name} up" ${disabled || index === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="button white" data-widget="${id}" data-move="1" aria-label="Move ${name} down" ${disabled || index === order.length - 1 ? "disabled" : ""}>↓</button>
+        <button type="button" class="button white" data-widget="${id}" data-move="remove" aria-label="Remove ${name}" ${disabled || order.length === 1 ? "disabled" : ""}>×</button>
       </span></li>`;
     }).join("");
     add.innerHTML = Object.entries(traceyWidgets)
       .filter(([id]) => !order.includes(id))
-      .map(([id, { label }]) => `<button type="button" class="button white" data-add="${id}" ${saving ? "disabled" : ""}>Add ${label}</button>`)
+      .map(([id, { label }]) => `<button type="button" class="button white" data-add="${id}" ${disabled ? "disabled" : ""}>Add ${label}</button>`)
       .join("");
   }
 
@@ -282,6 +332,7 @@ function openTracey(trigger) {
   };
   panel.oncancel = (event) => { if (saving) event.preventDefault(); };
   panel.onclose = () => {
+    controller.abort();
     if (applied) return;
     if (traceyHidden) {
       const restore = el("tracey-restore");
@@ -297,7 +348,7 @@ function openTracey(trigger) {
   });
   list.addEventListener("click", (event) => {
     const { widget, move } = event.target.dataset;
-    if (!widget || saving) return;
+    if (!widget || pending || saving) return;
     const from = order.indexOf(widget);
     if (move === "remove") order.splice(from, 1);
     else {
@@ -310,15 +361,15 @@ function openTracey(trigger) {
   });
   add.addEventListener("click", (event) => {
     const id = event.target.dataset.add;
-    if (!id || saving) return;
+    if (!id || pending || saving) return;
     order.push(id);
     paint();
     list.querySelector(`[data-tracey-row="${id}"]`)?.focus();
   });
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const preference = prompt.value.trim();
-    if (saving || !preference) {
+    if (pending || saving || !preference) {
       if (!preference) feedback("Enter a dashboard preference or choose an example.");
       return;
     }
@@ -328,20 +379,39 @@ function openTracey(trigger) {
       reaction.scrollIntoView({ block: "nearest" });
       return;
     }
-    const { widgets, matched } = localTraceyDraft(preference, order);
-    if (validTraceyOrder(widgets)) {
-      order = widgets;
-      feedback(matched
-        ? "Draft ready. You can change it before applying."
-        : "Try mentioning the map, CUSMA review, or buyer passport. You can also edit the preview.");
-    } else {
-      feedback("Keep at least one widget on your dashboard. Edit the preview to choose which one.");
-    }
+    pending = true;
     paint();
-    draft.focus();
+    feedback(available ? "Tracey is drafting your layout…" : "Drafting in your browser…");
+    let widgets, source;
+    try {
+      if (available) {
+        const response = await fetch("/api/tracey", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: preference, current: order }), signal,
+        });
+        if (!response.ok) throw Error();
+        ({ widgets } = await response.json());
+        if (!validTraceyOrder(widgets)) throw Error();
+        source = "GPT draft ready. You can change it before applying.";
+      }
+    } catch {
+      if (signal.aborted) return;
+      source = "GPT was unavailable. Showing a local draft.";
+    }
+    if (!widgets || !validTraceyOrder(widgets)) {
+      const local = localTraceyDraft(preference, order);
+      widgets = local.widgets;
+      source ||= local.matched ? "Local draft ready. You can change it before applying." : "Try mentioning the map, CUSMA review, or buyer passport. You can also edit the preview.";
+    }
+    if (validTraceyOrder(widgets)) order = widgets;
+    else source = "Keep at least one widget on your dashboard. Edit the preview to choose which one.";
+    pending = false;
+    paint();
+    feedback(source);
+    if (!el("tracey-layout-panel").hidden) draft.focus();
   });
   apply.onclick = async () => {
-    if (saving || busy || !validTraceyOrder(order)) return;
+    if (pending || saving || busy || !validTraceyOrder(order)) return;
     saving = true;
     paint();
     feedback("Saving your layout…");
@@ -364,4 +434,12 @@ function openTracey(trigger) {
   };
   panel.showModal();
   fileControl.focus();
+  fetch("/api/tracey", { signal, cache: "no-store" })
+    .then((response) => response.ok && response.json())
+    .then((result) => {
+      available = result?.available === true && !mockWorkspace;
+      if (available && !signal.aborted)
+        el("tracey-mode").textContent = "GPT draft · your typed preference and widget order are sent to OpenAI";
+    })
+    .catch(() => {});
 }

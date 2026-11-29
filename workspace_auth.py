@@ -120,8 +120,9 @@ def session_token(cookie_header):
         return None
 
 
-def session_cookie(token='', max_age=SESSION_SECONDS):
-    return f'{SESSION_COOKIE}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict'
+def session_cookie(token='', max_age=SESSION_SECONDS, secure=False):
+    cookie = f'{SESSION_COOKIE}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict'
+    return cookie + '; Secure' if secure else cookie
 
 
 class SupabaseAuth:

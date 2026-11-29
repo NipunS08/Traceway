@@ -37,7 +37,7 @@ Run `tests/onboarding.cjs` with the event ZIP and two configured local accounts.
 
 ## Delivery verification
 
-The registered hosting project was owner-only with one owner, zero external viewers and zero groups. The hosting provider returned `404 project_not_found` during the release check, leaving deployment unverified. The project ID is in the local hosting configuration for owner access.
+The Sites connector initially confirmed the registered project was owner-only with one owner, zero external viewers and zero groups. At release time `get_site` and credential refresh both returned `404 project_not_found`, and the active connector listed zero owned Sites. No source push or deployment was verified. The project ID was preserved in `.openai/hosting.json` so the original owner connection can be restored. No second project or public deployment was created.
 
 The local narrated MP4 runs **2 minutes 26 seconds**. Its nine chapters were recorded from the application, then encoded as H.264 with AAC audio. A frame contact sheet was inspected. The video is delivered separately from the repository and deployment assets. YouTube publication remains open pending channel and visibility selection.
 
@@ -59,4 +59,29 @@ The local browser run finished the source refresh at **2026-11-28 18:38:46 UTC**
 - The browser opened the underlying Gazette order SOR/2026-227. The notice’s registration and commencement clause supported the October 23, 2026 effective date. The real CBP guidance opened from **Matched to company** and linked AMB-240 Rev B, the Brennick request, and the Toledo dispatch. Live publisher navigation was blocked because GDELT returned no articles. The browser verified the News empty state, and an isolated response verified discovery and publication dates as distinct fields.
 - Labeled test fixtures exercised Review now, Watch, Needs more data, and No match. The official-origin fixture went from four to five company links after importing the original Kestwood declaration through **Import more files**. The fastener and supporting source opened from a saved review after reload. A separate demo started with an empty review list, and the browser sent no private data through the trade-source endpoints.
 - Isolated backend tests verified duplicates, official revisions, cooldown, overlapping requests, stale data, and provider recovery. Browser tests verified the manual refresh cooldown, mobile layout, and detail focus. The original sign-in, tracker, map, and buyer publication regressions passed.
-- The local server ran the startup fetch and schedules healthy checks every 30 minutes. The hosting provider returned `404 project_not_found` for the registered owner-only project, which blocked hosted scheduling and verification.
+- The local server ran the startup fetch and schedules healthy checks every 30 minutes. The registered owner-private Sites project returned `404 project_not_found`, which blocked hosted scheduling and verification.
+
+## 29 November fixes and redesign
+
+| Change | Verification |
+| --- | --- |
+| `serve.py` accepted only `127.0.0.1`/`localhost` hosts and bound to loopback, so no public deployment could serve it. It now listens on `--bind`/`$PORT` and accepts hosts listed in `--public-host`, `TRACEWAY_PUBLIC_HOSTS` or Render's `RENDER_EXTERNAL_HOSTNAME`. | A request with a listed host returned 200, an unlisted host returned 403, and a cross-origin POST returned 403. Binding beyond loopback without a listed host exits with an error. |
+| Same-origin checks assumed `http://`. Behind an HTTPS proxy, every sign-in and demo POST would have returned 403. | A POST with `X-Forwarded-Proto: https` and a matching `https://` Origin started a demo session. |
+| Session cookies are now `Secure` when served over HTTPS. | The `Set-Cookie` header carried `Secure` under HTTPS and omitted it on loopback. |
+| Page titles drew a focus ring after every view change because the heading is focused for screen readers. | The ring is gone for programmatic focus and kept for keyboard focus. |
+| `tests/evidence-workspace.cjs` used an ambiguous `dialog` locator that also matched Tracey's dialog. | The suite passes. |
+| The Tracey mascot covered the right-hand table columns on the tracker and evidence queue. It is now a compact text control. | `tests/tracey.cjs` passes. |
+| New "ledger" theme (`dist/theme.css`): paper and ink palette, serif headings, monospace identifiers, stamp-style status chips, and a neutral dark chart for the globe. | The sample-entry, sign-in, product-map, evidence-workspace, tracey, buyer-passport and trade-map suites pass, along with the Python tests. No horizontal overflow at 390 px. |
+| Added `render.yaml` and `Procfile` for one-click hosting. | A fresh checkout without `private/` started, created the cache and fetched the live sources. |
+
+ZIP-dependent suites (`acceptance`, `onboarding`, `trade-updates`, `tracey-files`) were not rerun because the event archive was not available to the reviewer. Rerun them with your copy of `Avonbrook.zip` before submitting.
+
+## 29 November, second pass
+
+| Change | Verification |
+| --- | --- |
+| Light/dark switch on the landing, sign-in and workspace pages. Light is the ledger theme; dark restores the original charcoal and lavender theme, including the violet globe. The choice is saved per browser and applied before first paint. | Toggled on the landing page and kept after sign-in. Screenshots of both modes on the map. |
+| Sample origins plot at the supplier's city (Hamilton, Cleveland, Saguenay, Kaohsiung, Monterrey) when that city is in the claimed origin country; otherwise at country level. The origin claim itself stays a country-level fact. The sample adds Detroit, Monterrey and Montreal buyer dispatches. | The map lists "Stainless clevis pin kit · Monterrey · Approximate city-level location". Buyer destinations: Toledo, Toronto, Detroit, Monterrey, Montreal. |
+| The Tracey robot is back. Typing "dance" anywhere outside a text field, or asking Tracey to dance in either text box, starts a four-second dance. | The `tracey-dancing` state was applied after typing "dance". The Tracey suite passes. |
+| Sample-count expectations updated in `tests/evidence-workspace.cjs` (28 sources) and `tests/trade-map.cjs` (5 buyers, cluster-aware route click). | All seven browser suites and the Python tests pass. |
+| Automatic French → English translation (`dist/translate.js`) in the source viewer, claim evidence, Evidence workspace and Tracey answers. It runs on the device with a trade and manufacturing glossary, so no document text leaves the browser. | The sample French renewal letter translated in full; the mixed invoice MOCK-INV-112 translated only its French lines; English-only invoices showed no translation; supplier names such as "Métaux du Pin" were kept. All suites pass. |

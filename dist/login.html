@@ -4,13 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="theme-color" content="#101114" />
+    <meta name="theme-color" content="#f3f0e8" />
     <title>Sign in · Traceway</title>
     <link rel="icon" href="/assets/brand.svg?v=charcoal-20261127" />
+    <script src="/theme.js?v=ledger-20261129"></script>
     <link rel="stylesheet" href="/styles.css?v=charcoal-20261127" />
     <link rel="stylesheet" href="/front-door.css?v=file-to-map-20261129" />
     <script defer src="/session.js"></script>
     <script defer src="/front-door.js?v=local-account-20261129"></script>
+      <link rel="stylesheet" href="/theme.css?v=ledger-20261129" />
   </head>
   <body class="front-door" data-front-door="login">
     <main class="login-main">
@@ -20,6 +22,7 @@
             >Traceway</span
           ></a
         >
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch between light and dark mode"></button>
         <div class="login-options">
           <section class="card login-card" aria-labelledby="login-title">
             <h1 id="login-title">Sign in</h1>

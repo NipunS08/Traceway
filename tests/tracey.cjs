@@ -1,4 +1,4 @@
-/* Run against an isolated server. Pass TRACEWAY_TEST_SETUP_CODE to also verify local account setup. */
+/* Run against an isolated server. Pass TRACEWAY_TEST_SETUP_CODE and a real or mocked GPT integration to test both modes. */
 const assert = require("node:assert/strict");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const base = new URL(process.argv[2] || "http://127.0.0.1:4176/");
@@ -16,7 +16,7 @@ const order = (page) => page.locator(".dashboard-widget").evaluateAll(
     const errors = [];
     phone.on("pageerror", (error) => errors.push(error.message));
     const requests = [];
-    phone.on("request", (request) => { if (request.url() === route("/api/tracey")) requests.push(request.method()); });
+    phone.on("request", (request) => { if (request.method() === "POST" && request.url() === route("/api/tracey")) requests.push(request.postData()); });
     await phone.goto(route("/sample#dashboard"));
     await heading(phone, "My dashboard").waitFor();
     const start = await order(phone);
@@ -38,7 +38,7 @@ const order = (page) => page.locator(".dashboard-widget").evaluateAll(
     assert(await prompt.evaluate((input) => input === document.activeElement));
     await button(phone, "Passport only").tap();
     await button(phone, "Draft layout").tap();
-    await phone.getByText(/Draft ready/).waitFor();
+    await phone.getByText(/Local draft ready/).waitFor();
     assert.deepEqual(await order(phone), start);
     await button(phone, "Add Product Map").tap();
     await button(phone, "Move Product Map up").tap();
@@ -92,10 +92,10 @@ const order = (page) => page.locator(".dashboard-widget").evaluateAll(
     await heading(page, "Dashboard setup").waitFor();
     await button(page, "Ask Tracey").click();
     await button(page, "Customize dashboard").click();
-    await page.getByText("Layout preferences stay in this browser").waitFor();
-    await page.getByLabel("What do you want to see first?").fill("Show only shipping and buyer passport.");
+    await page.getByText(/GPT draft · your typed preference/).waitFor();
+    await page.getByLabel("What do you want to see first?").fill("Show shipping and buyer passport.");
     await button(page, "Draft layout").click();
-    await page.getByText(/Draft ready/).waitFor();
+    await page.getByText(/GPT draft ready/).waitFor();
     await button(page, "Apply to my dashboard").click();
     await heading(page, "My dashboard").waitFor();
     assert.deepEqual(await order(page), ["map", "passport"]);
@@ -107,7 +107,7 @@ const order = (page) => page.locator(".dashboard-widget").evaluateAll(
     await button(page, "Sign in").click();
     await heading(page, "My dashboard").waitFor();
     assert.deepEqual(await order(page), ["map", "passport"]);
-    console.log("Tracey account passed: first-owner setup, bad-code retry, local draft and preview, sign-out and sign-in, and stable saved layout.");
+    console.log("Tracey account passed: first-owner setup, bad-code retry, GPT request and preview, sign-out and sign-in, and stable saved layout.");
   } finally {
     await browser.close();
   }

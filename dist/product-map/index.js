@@ -13,7 +13,10 @@ await new Promise((resolve, reject) => {
   css.addEventListener("error", () =>
     reject(Error("Map stylesheet unavailable.")),
   );
-  document.head.append(css);
+  // Keep the ledger theme as the last stylesheet so its tokens win.
+  const theme = document.head.querySelector('link[href*="theme.css"]');
+  if (theme) theme.before(css);
+  else document.head.append(css);
 });
 const create = (tag, cls, text) => {
   const e = document.createElement(tag);
