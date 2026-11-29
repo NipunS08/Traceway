@@ -1,5 +1,7 @@
 # Traceway — Track A
 
+A K-Dub Hacks project by Nipun Saxena.
+
 Traceway helps Avonbrook answer a buyer’s CUSMA evidence request for the AMB-240 Rev B hybrid steel/aluminium isolated equipment mount. A reviewer can go from a raw document to a proposed claim, inspect its evidence, and see which map entries and published buyer fields a change affects.
 
 ## Run locally
