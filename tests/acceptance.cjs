@@ -1,8 +1,9 @@
 /* Usage: node tests/acceptance.cjs <authorized ZIP> <URL>. Uses an isolated profile. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { openWorkspace } = require("./workspace-login.cjs");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const [zip, url = "http://127.0.0.1:4173/"] = process.argv.slice(2);
+const [zip, url = "http://127.0.0.1:4176/"] = process.argv.slice(2);
 if (!zip) throw Error("Pass the path to your authorized event ZIP.");
 const results = [];
 function pass(check, detail) {
@@ -23,7 +24,14 @@ function pass(check, detail) {
     sent = [];
   page.on("pageerror", (e) => faults.push(e.message));
   ctx.on("request", (r) => {
-    if (r.postData()) sent.push(r.method() + " " + new URL(r.url()).origin);
+    if (
+      r.postData() &&
+      !(
+        new URL(r.url()).origin === new URL(url).origin &&
+        new URL(r.url()).pathname === "/api/auth/login"
+      )
+    )
+      sent.push(r.method() + " " + new URL(r.url()).origin);
   });
   // Simulate an unavailable external extraction provider while keeping the judge host reachable.
   await ctx.route("**/*", (r) => {
@@ -86,12 +94,19 @@ function pass(check, detail) {
     await page.getByRole("button", { name: "Back to claim" }).click();
   };
   const exportJson = async () => {
+    const options = page.getByText("More options", { exact: true });
+    if (
+      !(await page
+        .getByRole("button", { name: "Export approved JSON" })
+        .isVisible())
+    )
+      await options.click();
     const pending = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export approved JSON" }).click();
     return JSON.parse(await fs.readFile(await (await pending).path(), "utf8"));
   };
   const nav = async () => {
-    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await openWorkspace(page, url);
     await page
       .locator("#raw-files")
       .waitFor({ state: "attached", timeout: 30000 });
@@ -162,7 +177,7 @@ function pass(check, detail) {
     await claim(first.id);
     await original(first.ref, "xlsx");
     await close();
-    await go("Evidence workspace");
+    await go("Evidence Workspace");
     const fr = await page.evaluate(() => {
       const c = model.claims.find((c) => c.id.startsWith("historical-cast"));
       return { id: c.id, ref: c.refs.find((r) => r.english), issue: c.issue };
@@ -215,7 +230,7 @@ function pass(check, detail) {
     assert.equal(await page.evaluate(() => state.imports[0].added), 0);
     await page.reload();
     await page
-      .getByRole("heading", { name: "Evidence workspace", exact: true })
+      .getByRole("heading", { name: "Evidence Workspace", exact: true })
       .waitFor();
     assert(
       await page.evaluate(
@@ -240,13 +255,20 @@ function pass(check, detail) {
     await expect(() => !!state.sharing.productName);
     await page.locator('[data-share="componentOrigins"]').check();
     await expect(() => !!state.sharing.componentOrigins);
-    await page.getByRole("button", { name: "Publish selected fields" }).click();
+    await page.getByRole("button", { name: "Publish passport" }).click();
     await page.getByTestId("snapshot").waitFor();
     const old = await exportJson();
     assert.equal(old.componentOrigins.length, 4);
-    await go("Evidence workspace");
+    await go("Evidence Workspace");
+    await page
+      .getByRole("button", { name: "Source library", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "Import supplier declaration" })
+      .click();
+    await page
+      .locator(".evidence-feedback")
+      .getByRole("button", { name: "View affected findings" })
       .click();
     await page.getByTestId("impact").waitFor();
     const changed = await page.evaluate(() =>
@@ -259,10 +281,24 @@ function pass(check, detail) {
     await approve(changed.id);
     assert.equal(await page.getByTestId("coverage").innerText(), "5 of 9");
     await go("Product map");
-    const node = page.locator(`.map-node[data-map-select="${changed.id}"]`);
-    await node.click();
+    await page.locator(".pm-stage").waitFor();
+    const evidenceAction = page.getByRole("button", {
+      name: "Open evidence",
+      exact: true,
+    });
+    const pin = page.locator(".pm-pin.cluster:visible").first();
+    await pin.click();
+    await page
+      .locator(".pm-cluster-item")
+      .filter({ hasText: "M10x30" })
+      .click();
+    await evidenceAction.click();
     assert((await page.locator("dialog").innerText()).includes("postdates"));
     await close();
+    await page.getByRole("button", { name: "Reset map", exact: true }).click();
+    await page.waitForFunction(
+      () => document.querySelector(".pm-stage")?.dataset.zoom === "1.00",
+    );
     const hit = await page
       .locator(`.map-route[data-map-select="${changed.id}"] .route-hit`)
       .first()
@@ -282,13 +318,16 @@ function pass(check, detail) {
       });
     assert(hit, "route must have an exposed hit target");
     await page.mouse.click(hit.x, hit.y);
+    await evidenceAction.click();
     assert(await page.locator("dialog #decision").isVisible());
     await close();
     await page.locator(`[data-record="${changed.id}"]`).first().click();
+    await evidenceAction.click();
     assert(await page.locator("dialog #decision").isVisible());
     await close();
     assert(
-      (await page.getByText("Unknown origin", { exact: true }).count()) > 0,
+      (await page.getByText(/Unknown origin · No usable coordinates/).count()) >
+        0,
     );
     await page.getByRole("button", { name: "Evidenced shipments" }).click();
     const shipping = await page.evaluate(() => ({
@@ -311,6 +350,15 @@ function pass(check, detail) {
         historical[0].currency + " " + historical[0].base.toFixed(2),
       ),
     );
+    const sharedGood = page.locator(
+      `[data-freight-good="${historical[0].inputIds[0]}"]`,
+    );
+    await sharedGood
+      .getByText("Shared freight · item’s share unknown", { exact: true })
+      .waitFor();
+    assert.match(await sharedGood.innerText(), /shared purchase invoice/);
+    const finishedGood = page.locator('[data-freight-good="AMB-240"]');
+    assert.match(await finishedGood.innerText(), /Freight amount unknown/);
     assert.equal(
       new Set(shipping.prior.map((s) => s.id)).size,
       shipping.prior.length,
@@ -330,7 +378,7 @@ function pass(check, detail) {
         state.sharing.componentOrigins ===
         Vault.shareable(model).componentOrigins.signature,
     );
-    await page.getByRole("button", { name: "Publish selected fields" }).click();
+    await page.getByRole("button", { name: "Update passport" }).click();
     await expect(() => state.publications.length === 2);
     const fresh = await exportJson();
     assert.equal(fresh.componentOrigins.length, 5);
@@ -357,7 +405,7 @@ function pass(check, detail) {
         JSON.stringify(fresh),
       ),
     );
-    await page.getByRole("button", { name: "Open buyer view" }).click();
+    await page.getByRole("button", { name: "Preview buyer view" }).click();
     const address = await page
       .getByRole("link", { name: "Open standalone buyer view" })
       .getAttribute("href");
@@ -378,7 +426,7 @@ function pass(check, detail) {
     assert.deepEqual(faults, []);
     pass(
       "Buyer data boundaries",
-      "Actual JSON and clean-profile buyer URL contained only selected fields and opaque references. Internal update left version 1 unchanged. Version 2 included the fifth origin only after reselection and publication. No data POSTs.",
+      "Actual JSON and clean-profile buyer URL contained only selected fields and opaque references. Internal update left version 1 unchanged. Version 2 included the fifth origin only after reselection and publication. No evidence data POSTs.",
     );
     pass(
       /^https:/.test(url)

@@ -1,26 +1,36 @@
 /* The private graph and the public projection deliberately have different schemas. */
 (() => {
   "use strict";
-  const fields = {
-    productName: "Product identity",
-    materials: "Materials",
-    assemblyCountry: "Assembly country",
-    componentOrigins: "Component origin summaries",
-    certifications: "Certifications",
-  };
+  const { fields } = PassportFormat;
   const asOf = "2026-11-27";
   const newId = () => crypto.randomUUID();
+  let workspace;
+  const initialSetup = () => ({
+    step: "import",
+    layout: null,
+    draftLayout: null,
+    complete: false,
+    files: [],
+  });
   const empty = () => ({
-    id: "local",
+    id: workspace,
     sources: [],
     staged: [],
     reviews: [],
     sharing: {},
+    tradeReviews: {},
     publications: [],
     imports: [],
     changes: [],
     sequence: 0,
+    setup: initialSetup(),
   });
+  function withSetup(record) {
+    const state = record || empty();
+    state.setup ??= initialSetup();
+    state.tradeReviews ??= {};
+    return state;
+  }
   let opening;
   function database() {
     if (!opening)
@@ -33,25 +43,48 @@
       });
     return opening;
   }
+  async function openWorkspace(key, migrateLegacy) {
+    if (!key) throw Error("No active workspace");
+    workspace = key;
+    if (!migrateLegacy) return;
+    const db = await database();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("vault", "readwrite");
+      const store = tx.objectStore("vault");
+      const legacy = store.get("local");
+      legacy.onsuccess = () => {
+        if (!legacy.result) return;
+        const current = store.get(key);
+        current.onsuccess = () => {
+          if (!current.result) store.put({ ...legacy.result, id: key });
+          if (!current.result) store.delete("local");
+        };
+      };
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+  }
   async function read() {
+    if (!workspace) throw Error("No active workspace");
     const db = await database();
     return new Promise((resolve, reject) => {
-      const q = db.transaction("vault").objectStore("vault").get("local");
-      q.onsuccess = () => resolve(q.result || empty());
+      const q = db.transaction("vault").objectStore("vault").get(workspace);
+      q.onsuccess = () => resolve(withSetup(q.result));
       q.onerror = () => reject(q.error);
     });
   }
   // Read-modify-write within one transaction so simultaneous tabs cannot discard decisions.
   async function change(fn) {
+    if (!workspace) throw Error("No active workspace");
     const db = await database();
     return new Promise((resolve, reject) => {
       const tx = db.transaction("vault", "readwrite");
       const store = tx.objectStore("vault");
-      const get = store.get("local");
+      const get = store.get(workspace);
       let result, error;
       get.onsuccess = () => {
         try {
-          result = get.result || empty();
+          result = withSetup(get.result);
           fn(result);
           result.sequence++;
           store.put(result);
@@ -72,6 +105,7 @@
       context = deriveContext(docs, asOf);
     const claims = [];
     context.purchases = purchaseEvidence(docs, model.parts);
+    context.freight = freightEvidence(docs, model.parts, context);
     const sourceClaim = context.facts.find((f) => f.id === "sourceMarketing");
     const offshore = model.parts.filter(
       (p) =>
@@ -203,15 +237,49 @@
     }
     return out;
   }
+  function publicationDraft(state, g = graph(state)) {
+    const available = shareable(g);
+    const selected = Object.fromEntries(
+      Object.entries(available).filter(
+        ([key, field]) => state.sharing[key] === field.signature,
+      ),
+    );
+    const values = Object.fromEntries(
+      Object.entries(selected).map(([key, field]) => [key, field.value]),
+    );
+    const latest = state.publications.at(-1);
+    const prior = latest ? PassportFormat.project(latest.payload) : null;
+    const originTotal = selected.componentOrigins ? g.parts.length : null;
+    const changed =
+      !prior ||
+      Object.keys(fields).some(
+        (key) => JSON.stringify(values[key]) !== JSON.stringify(prior[key]),
+      ) ||
+      (latest.originTotal != null && originTotal !== latest.originTotal) ||
+      Object.entries(selected).some(([key, field]) =>
+        prior.evidence[key]?.some((reference, index) => {
+          const old = latest.citations?.[reference];
+          const claim = field.claims[index];
+          return (
+            old &&
+            claim &&
+            (old.claim !== claim.id ||
+              JSON.stringify(old.refs) !== JSON.stringify(claim.refs))
+          );
+        }),
+      );
+    return { available, selected, values, originTotal, changed };
+  }
   function publish(state) {
-    const current = shareable(graph(state));
-    const payload = {},
-      evidence = {},
+    const { selected, values, originTotal, changed } = publicationDraft(state);
+    const payload = structuredClone(values);
+    if (!Object.keys(payload).length)
+      throw Error("Select at least one approved field to publish.");
+    if (!changed)
+      throw Error("This selection already matches the published passport.");
+    const evidence = {},
       citations = {};
-    for (const key of Object.keys(fields)) {
-      const field = current[key];
-      if (!field || state.sharing[key] !== field.signature) continue;
-      payload[key] = structuredClone(field.value);
+    for (const [key, field] of Object.entries(selected)) {
       evidence[key] = field.claims.map((c) => {
         const reference = "EV-" + newId().slice(0, 13);
         citations[reference] = {
@@ -222,13 +290,13 @@
         return reference;
       });
     }
-    if (!Object.keys(payload).length)
-      throw Error("Select at least one reviewed field for this publication.");
+    if (state.sample) payload.sample = true;
     payload.evidence = evidence;
     const record = {
       id: newId(),
       at: new Date().toISOString(),
-      payload,
+      originTotal,
+      payload: PassportFormat.project(payload),
       citations,
     };
     state.publications.push(record);
@@ -249,17 +317,25 @@
       added++;
     }
     state.staged = state.staged.filter((s) => !known.has(s.document.id));
+    let reserved = 0;
     for (const s of staged)
       if (
         !known.has(s.document.id) &&
         !state.staged.some((x) => x.document.id === s.document.id)
-      )
+      ) {
         state.staged.push(s);
+        reserved++;
+      }
     const after = graph(state),
-      changes = [];
+      changes = [],
+      affected = [];
+    let created = 0;
     for (const c of after.claims) {
       const previous = before.byId[c.id];
-      if (previous && previous.signature !== c.signature) {
+      if (previous?.signature === c.signature) continue;
+      affected.push(c.id);
+      if (!previous) created++;
+      else {
         const field = c.publicKey || null;
         changes.push({
           id: c.id,
@@ -279,17 +355,21 @@
       at,
       added,
       duplicate,
-      staged: staged.length,
+      staged: reserved,
       changes: changes.length,
+      created,
+      affected,
     });
   }
   globalThis.Vault = {
+    openWorkspace,
     read,
     change,
     empty,
     graph,
     review,
     shareable,
+    publicationDraft,
     publish,
     recordImport,
     fields,

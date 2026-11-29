@@ -17,9 +17,29 @@ function purchaseEvidence(docs, parts) {
         excerpt: line.trim(),
         ...(english ? { english } : {}),
       });
+      const country =
+        "(Canada|Taiwan|United States|USA|Mexico|China|United Arab Emirates)";
+      const place = (label) =>
+        text.match(
+          new RegExp(
+            label + "\\s+([^,\\n]+),(?:[ \\t]*" + country + "\\b)?",
+            "i",
+          ),
+        );
+      const market = (name) =>
+        [
+          "Canada",
+          "Taiwan",
+          "United States",
+          "Mexico",
+          "China",
+          "United Arab Emirates",
+        ].find(
+          (candidate) => candidate.toLowerCase() === name?.toLowerCase(),
+        ) || (name?.toUpperCase() === "USA" ? "United States" : null);
       const invoice = text.match(/Commercial Invoice\s+(\S+)/i),
-        port = text.match(/Port of Loading\s+([^,\n]+),/i),
-        dest = text.match(/Destination\s+([^,\n]+),/i);
+        port = place("Port of Loading"),
+        dest = place("Destination");
       if (invoice && port && dest) {
         const date = text.match(/Invoice Date\s+(\d{4}-\d{2}-\d{2})/)?.[1];
         const mode = lines.find((l) => /Shipping Method/.test(l));
@@ -27,6 +47,8 @@ function purchaseEvidence(docs, parts) {
           id: invoice[1],
           from: port[1].trim(),
           to: dest[1].trim(),
+          fromCountry: market(port[2]),
+          toCountry: market(dest[2]),
           date,
           mode: mode?.replace(/^.*Shipping Method\s*/, "") || "Unknown",
           status: "Unpriced",
@@ -73,4 +95,70 @@ function purchaseEvidence(docs, parts) {
       }
     }
   return [...items.values()];
+}
+
+function freightTotals(entries) {
+  const totals = new Map();
+  for (const { currency, amount } of entries) {
+    totals.set(
+      currency,
+      (totals.get(currency) || 0) + Math.round(amount * 100),
+    );
+  }
+  return [...totals.entries()]
+    .map(([currency, cents]) => freightAmount(currency, cents / 100))
+    .join(" · ");
+}
+
+const freightAmount = (currency, amount) =>
+  `${currency} ${amount.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function freightEvidence(documents, parts, context) {
+  const goods = [
+    { id: context.productId, name: "Finished equipment mount" },
+    ...parts.map(({ id, name }) => ({ id, name })),
+  ];
+  const byGood = new Map(
+    goods.map((good) => [
+      good.id,
+      { ...good, lines: [], shipments: [], conflicting: 0 },
+    ]),
+  );
+  const byShipment = new Map();
+  const { lines, conflicts } = readItemFreight(
+    documents,
+    new Set(byGood.keys()),
+  );
+  for (const line of lines) byGood.get(line.goodId).lines.push(line);
+  for (const id of conflicts) byGood.get(id).conflicting++;
+  for (const shipment of [...context.shipments, ...context.purchases]) {
+    for (const id of shipment.inputIds || [])
+      byGood.get(id)?.shipments.push(shipment);
+    const entries = lines.filter(
+      (line) =>
+        line.shipmentId === shipment.id &&
+        shipment.inputIds?.includes(line.goodId),
+    );
+    for (const line of entries) {
+      line.route = [shipment.from, shipment.to].filter(Boolean).join(" → ");
+    }
+    if (entries.length)
+      byShipment.set(shipment.id, {
+        lines: entries,
+        summary: freightTotals(entries) + " · itemized freight",
+      });
+  }
+  for (const good of byGood.values()) {
+    const shared = good.shipments.find((shipment) => shipment.base != null);
+    good.summary = good.lines.length
+      ? freightTotals(good.lines) + " · itemized freight"
+      : good.conflicting
+        ? "Conflicting freight records"
+        : shared
+          ? "Shared freight · item’s share unknown"
+          : good.shipments.length
+            ? "Freight amount unknown"
+            : "No freight record";
+  }
+  return { byGood, byShipment };
 }

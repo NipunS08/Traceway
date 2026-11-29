@@ -6,14 +6,40 @@
     document.currentScript?.src || location.href,
   );
   const decoder = new TextDecoder();
-  const limits = {
+  const limits = Object.freeze({
     archive: 80 * 1024 ** 2,
     member: 24 * 1024 ** 2,
     entries: 6000,
     pages: 40,
     pixels: 5_000_000,
-  };
+  });
   const extension = (name) => (name.split(".").pop() || "").toLowerCase();
+  const extensions = Object.freeze([
+    "zip",
+    "pdf",
+    "xlsx",
+    "csv",
+    "docx",
+    "eml",
+    "edi",
+    "jpg",
+    "jpeg",
+    "png",
+    "webp",
+    "html",
+    "htm",
+    "txt",
+  ]);
+  function fileIssue(file) {
+    const kind = extension(file.name);
+    if (!extensions.includes(kind)) return "Unsupported file format.";
+    if (kind === "zip" && (file.size > limits.archive || file.size < 22))
+      return "ZIP size is outside the supported range (80 MiB maximum).";
+    if (kind !== "zip" && file.size > limits.member)
+      return "Document exceeds the 24 MiB local parsing limit.";
+    if (!file.size) return "This file is empty.";
+    return "";
+  }
   const basename = (path) => path.split("/").pop();
   const nodeChildren = (el, localName) =>
     Array.from(el?.children || []).filter(
@@ -662,5 +688,13 @@
       out.warnings.push("No readable text or table rows were found.");
     return out;
   }
-  globalThis.TraceReader = Object.freeze({ unpack, parse, hash, shutdown });
+  globalThis.TraceReader = Object.freeze({
+    unpack,
+    parse,
+    hash,
+    shutdown,
+    extensions,
+    fileIssue,
+    limits,
+  });
 })();

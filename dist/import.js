@@ -18,14 +18,26 @@
     const received = [],
       staged = [],
       rejected = [];
-    let skipped = 0;
+    let skipped = 0,
+      archiveSources = 0;
     const current = await Vault.read();
     const indexed = new Map(
       [...current.sources, ...current.staged].map((x) => [x.document.id, x]),
     );
     for (const input of files) {
       const archive = /\.zip$/i.test(input.name);
-      const entries = await TraceReader.unpack(input);
+      let entries;
+      try {
+        const issue = TraceReader.fileIssue(input);
+        if (issue) throw Error(issue);
+        entries = await TraceReader.unpack(input);
+      } catch (error) {
+        rejected.push({
+          name: input.name,
+          reason: String(error.message || error),
+        });
+        continue;
+      }
       const selected = archive ? entries.filter(inScope) : entries;
       skipped += entries.length - selected.length;
       for (const [i, entry] of selected.entries()) {
@@ -41,6 +53,8 @@
                 `${prefix} · ${typeof msg === "string" ? msg : "Reading document"}`,
               ),
             );
+            if (!hasReadableContent(document))
+              throw Error("No readable text or table rows were found.");
             item = { document, blob: file };
             indexed.set(document.id, item);
           }
@@ -52,6 +66,7 @@
           )
             staged.push(item);
           else received.push(item);
+          if (archive) archiveSources++;
         } catch (error) {
           rejected.push({
             name: entry.name,
@@ -60,7 +75,19 @@
         }
       }
     }
-    return { received, staged, rejected, skipped };
+    return { received, staged, rejected, skipped, archiveSources };
+  }
+  function hasReadableContent(doc) {
+    return (
+      doc.pages.some((page) => page.text?.trim()) ||
+      doc.sheets.some((sheet) =>
+        sheet.rows.some((row) =>
+          (row.values || Object.values(row.cells || {})).some((value) =>
+            String(value ?? "").trim(),
+          ),
+        ),
+      )
+    );
   }
   globalThis.Imports = { inScope, readFiles };
 })();

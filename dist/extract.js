@@ -75,6 +75,68 @@
     }
     return result;
   }
+  function readItemFreight(documents, goodIds) {
+    // Require an explicit freight column and a reference tied to a known good.
+    const required = [
+      "charge reference",
+      "part number",
+      "currency",
+      "freight amount",
+    ];
+    const charges = new Map();
+    const conflicts = new Map();
+    for (const row of tableRows(tables(documents), required)) {
+      const id = row.get("charge reference");
+      const goodId = row.get("part number").toUpperCase();
+      const currency = row.get("currency").toUpperCase();
+      const rawAmount = row.get("freight amount");
+      const rawQuantity = row.get("quantity");
+      const amount = Number(rawAmount);
+      if (
+        !id ||
+        !goodIds.has(goodId) ||
+        !/^[A-Z]{3}$/.test(currency) ||
+        !/^\d+(?:\.\d{1,2})?$/.test(rawAmount) ||
+        !Number.isSafeInteger(Math.round(amount * 100))
+      )
+        continue;
+      const quantity =
+        /^\d+(?:\.\d+)?$/.test(rawQuantity) &&
+        Number.isFinite(Number(rawQuantity))
+          ? Number(rawQuantity)
+          : null;
+      const unit = row.get("unit");
+      const shipmentId = row.get("shipment reference");
+      const key = JSON.stringify([id, goodId]);
+      const signature = JSON.stringify([
+        currency,
+        amount,
+        quantity,
+        unit,
+        shipmentId,
+      ]);
+      if (conflicts.has(key)) continue;
+      if (charges.has(key)) {
+        if (charges.get(key).signature !== signature) {
+          charges.delete(key);
+          conflicts.set(key, goodId);
+        }
+        continue;
+      }
+      charges.set(key, {
+        id,
+        goodId,
+        currency,
+        amount,
+        quantity,
+        unit,
+        shipmentId,
+        ref: rowRef(row),
+        signature,
+      });
+    }
+    return { lines: [...charges.values()], conflicts: [...conflicts.values()] };
+  }
   function country(value) {
     const v = norm(value);
     if (/\b(united states(?: of america)?|u\.?s\.?a\.?)\b/.test(v))
@@ -628,5 +690,6 @@
     ];
   }
   globalThis.deriveEvidence = deriveEvidence;
+  globalThis.readItemFreight = readItemFreight;
   globalThis.isOriginUpdateDocument = isOriginUpdateDocument;
 })();

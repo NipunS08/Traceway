@@ -134,6 +134,7 @@
         currency: null,
         status: "Unknown",
         quantity: productQty,
+        inputIds: [targetPart],
         allocation:
           productQty == null
             ? "Allocation unknown"
@@ -445,6 +446,7 @@
       facts,
       issues: facts.filter((f) => f.issue).map((f) => f.issue),
       assembly,
+      productId: targetPart,
       ...shipmentData(docs),
     };
   }
